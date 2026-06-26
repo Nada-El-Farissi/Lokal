@@ -1,0 +1,242 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Lokal — AI Travel Companion</title>
+    <style>
+        :root {
+            color-scheme: dark;
+            --bg: #09090b;
+            --card: #111114;
+            --border: rgba(255,255,255,.08);
+            --text: #fafafa;
+            --muted: #a1a1aa;
+            --primary: #60a5fa;
+            --accent: #ffc20e;
+        }
+        * { box-sizing: border-box; }
+        body {
+            margin: 0;
+            font-family: Inter, ui-sans-serif, system-ui, sans-serif;
+            background: var(--bg);
+            color: var(--text);
+            min-height: 100vh;
+        }
+        header {
+            border-bottom: 1px solid var(--border);
+            padding: 1rem 1.25rem;
+            display: flex;
+            align-items: center;
+            gap: .75rem;
+        }
+        .logo {
+            width: 2rem; height: 2rem; border-radius: .75rem;
+            background: rgba(96,165,250,.2); color: var(--primary);
+            display: grid; place-items: center; font-weight: 800;
+        }
+        main { max-width: 42rem; margin: 0 auto; padding: 1rem 1.25rem 3rem; }
+        .intro { color: var(--muted); font-size: .9rem; margin-bottom: 1rem; }
+        textarea, input {
+            width: 100%; border: 1px solid var(--border); border-radius: .75rem;
+            background: var(--card); color: var(--text); padding: .75rem; font: inherit;
+        }
+        textarea { min-height: 5rem; resize: vertical; }
+        .row { display: grid; gap: .75rem; grid-template-columns: 1fr 1fr; margin: .75rem 0; }
+        button {
+            border: 0; border-radius: .75rem; padding: .75rem 1rem;
+            font: inherit; font-weight: 600; cursor: pointer;
+        }
+        .primary { background: var(--primary); color: #0b1220; }
+        .secondary { background: #1e1e24; color: var(--text); border: 1px solid var(--border); }
+        .plan { margin-top: 1.25rem; display: grid; gap: .75rem; }
+        .section {
+            border: 1px solid var(--border); border-radius: 1rem;
+            background: rgba(17,17,20,.8); padding: 1rem;
+        }
+        .section h3 {
+            margin: 0 0 .75rem; font-size: .75rem; text-transform: uppercase;
+            letter-spacing: .06em; color: var(--primary);
+        }
+        .badge {
+            display: inline-block; font-size: .7rem; padding: .2rem .5rem;
+            border-radius: 999px; background: rgba(96,165,250,.15); color: var(--primary);
+            margin-right: .35rem;
+        }
+        .step { padding: .5rem 0; border-top: 1px solid var(--border); }
+        .step:first-of-type { border-top: 0; }
+        .muted { color: var(--muted); font-size: .85rem; }
+        .actions { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .5rem; }
+        .ticket {
+            border: 1px solid rgba(255,194,14,.3);
+            background: linear-gradient(180deg, rgba(255,194,14,.08), transparent);
+        }
+        .hidden { display: none; }
+        @media (max-width: 640px) { .row { grid-template-columns: 1fr; } }
+    </style>
+</head>
+<body>
+<header>
+    <div class="logo">L</div>
+    <div>
+        <strong>Lokal</strong>
+        <div class="muted" style="font-size:.8rem">AI journey operator · demo</div>
+    </div>
+</header>
+<main>
+    <p class="intro">Ask Lokal to turn your layover into a structured plan — timeline, places, routes, and booking actions.</p>
+
+    <label class="muted" for="question">Your question</label>
+    <textarea id="question">I just arrived at The Hague Central Station. I have five hours before my next train, I want culture, affordable food, short walking, and I need to be back by 18:00. What should I do?</textarea>
+
+    <div class="row">
+        <div>
+            <label class="muted" for="destination">Where</label>
+            <input id="destination" value="The Hague Central Station">
+        </div>
+        <div>
+            <label class="muted" for="hours">Hours available</label>
+            <input id="hours" type="number" min="1" max="12" value="5">
+        </div>
+    </div>
+    <div class="row">
+        <div>
+            <label class="muted" for="budget">Budget</label>
+            <input id="budget" value="medium">
+        </div>
+        <div>
+            <label class="muted" for="beBackBy">Be back by</label>
+            <input id="beBackBy" value="18:00">
+        </div>
+    </div>
+
+    <button class="primary" id="askBtn" style="width:100%;margin-top:.5rem">Generate plan</button>
+
+    <div id="plan" class="plan hidden"></div>
+    <div id="booking" class="section ticket hidden" style="margin-top:1rem"></div>
+</main>
+
+<script>
+    const askBtn = document.getElementById('askBtn');
+    const planEl = document.getElementById('plan');
+    const bookingEl = document.getElementById('booking');
+
+    askBtn.addEventListener('click', async () => {
+        askBtn.disabled = true;
+        askBtn.textContent = 'Planning…';
+        bookingEl.classList.add('hidden');
+        try {
+            const response = await fetch('/api/travel/ask', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    question: document.getElementById('question').value,
+                    destination: document.getElementById('destination').value,
+                    hoursAvailable: Number(document.getElementById('hours').value),
+                    budget: document.getElementById('budget').value,
+                    beBackBy: document.getElementById('beBackBy').value,
+                    language: 'en'
+                })
+            });
+            if (!response.ok) throw new Error('Plan request failed');
+            const plan = await response.json();
+            renderPlan(plan);
+        } catch (error) {
+            planEl.innerHTML = '<div class="section"><p class="muted">Could not load plan. Is the server running?</p></div>';
+            planEl.classList.remove('hidden');
+        } finally {
+            askBtn.disabled = false;
+            askBtn.textContent = 'Generate plan';
+        }
+    });
+
+    function renderPlan(plan) {
+        planEl.innerHTML = `
+            <div class="section">
+                <h3>Overview</h3>
+                <strong>${escape(plan.title)}</strong>
+                <p class="muted">${escape(plan.subtitle)}</p>
+                <p style="margin-top:.5rem">${escape(plan.reply)}</p>
+            </div>
+            <div class="section">
+                <h3>Timeline</h3>
+                ${plan.timeline.map(step => `
+                    <div class="step">
+                        <span class="badge">${escape(step.time)}</span>
+                        <strong>${escape(step.title)}</strong>
+                        <span class="muted"> · ${step.durationMinutes} min · ${escape(step.cost || '')}</span>
+                        <div class="muted">${escape(step.description || '')}</div>
+                        ${step.how ? `<div class="muted">Go: ${escape(step.how)}</div>` : ''}
+                    </div>`).join('')}
+            </div>
+            <div class="section">
+                <h3>Recommended places</h3>
+                ${plan.places.map(place => `
+                    <div class="step">
+                        ${place.primary ? '<span class="badge">Primary</span>' : ''}
+                        <strong>${escape(place.name)}</strong>
+                        <div class="muted">${escape(place.description)} · ${escape(place.cost)}</div>
+                    </div>`).join('')}
+            </div>
+            <div class="section">
+                <h3>Route tips</h3>
+                <ul class="muted">${plan.routeTips.map(t => `<li>${escape(t)}</li>`).join('')}</ul>
+            </div>
+            <div class="section">
+                <h3>Practical notes</h3>
+                ${plan.practicalNotes.map(n => `
+                    <div class="step"><strong>${escape(n.title)}</strong><div class="muted">${escape(n.body)}</div></div>`).join('')}
+            </div>
+            <div class="section">
+                <h3>Fallback options</h3>
+                ${plan.fallbacks.map(f => `
+                    <div class="step"><strong>${escape(f.label)}</strong><div class="muted">${escape(f.description)}</div></div>`).join('')}
+            </div>
+            <div class="section">
+                <h3>Actions</h3>
+                <div class="actions">
+                    ${plan.actions.map(a => `
+                        <button class="secondary" data-action="${escape(a.actionType)}" data-label="${escape(a.label)}">
+                            ${escape(a.label)}
+                        </button>`).join('')}
+                </div>
+            </div>`;
+        planEl.classList.remove('hidden');
+        planEl.querySelectorAll('[data-action]').forEach(btn => {
+            btn.addEventListener('click', () => bookPartner(btn.dataset.action, btn.dataset.label));
+        });
+    }
+
+    async function bookPartner(actionType, label) {
+        bookingEl.classList.remove('hidden');
+        bookingEl.innerHTML = '<p class="muted">Booking…</p>';
+        const productCode = actionType === 'book_museum' ? 'MAURITSHUIS' : 'HTM-DAY';
+        const operator = actionType === 'book_museum' ? 'Mauritshuis' : 'HTM';
+        const response = await fetch('/api/partners/book', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                operator,
+                productCode,
+                productName: label,
+                price: actionType === 'book_museum' ? '€17.50' : '€8.20'
+            })
+        });
+        const ticket = await response.json();
+        bookingEl.innerHTML = `
+            <h3>Booking confirmed</h3>
+            <p><strong>${escape(ticket.productName)}</strong> · ${escape(ticket.price)}</p>
+            <p class="muted">${escape(ticket.validUntil)} · Ref ${escape(ticket.reference)}</p>
+            <div style="margin-top:.75rem;background:#fff;display:inline-block;padding:.5rem;border-radius:.5rem">
+                ${ticket.qrCodeSvg}
+            </div>`;
+    }
+
+    function escape(value) {
+        return String(value ?? '').replace(/[&<>"']/g, ch => ({
+            '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'
+        })[ch]);
+    }
+</script>
+</body>
+</html>
